@@ -10,122 +10,26 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Descargar código
-        uses: actions/checkout@v4
+    - name: Descargar código
+      uses: actions/checkout@v4
 
-      - name: Configurar Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
+    - name: Configurar Java 17
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '17'
 
-      - name: Dar permisos a Gradle
-        run: |
-          sed -i 's/\r$//' gradlew
-          chmod +x gradlew
+    - name: Generar llave debug oficial
+      run: keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Limpiar bloque googleServices en CI
-        run: |
-          python3 - <<'PY'
-          import pathlib, re
+    - name: Dar permisos a Gradle
+      run: chmod +x gradlew
 
-          candidates = [
-              pathlib.Path("app/build.gradle.kts"),
-              pathlib.Path("app/build.gradle"),
-              pathlib.Path("Sombra/app/build.gradle.kts"),
-              pathlib.Path("Sombra/app/build.gradle"),
-          ]
-          for gradle_file in candidates:
-              if not gradle_file.exists():
-                  continue
-              text = gradle_file.read_text(encoding="utf-8", errors="ignore")
-              cleaned = re.sub(
-                  r'(?ms)^\s*googleServices\s*\{.*?\n\s*\}\s*\n?',
-                  '',
-                  text
-              )
-              cleaned = "\n".join(
-                  line for line in cleaned.splitlines()
-                  if "google-services" not in line
-                  and "google.services" not in line
-                  and "missingGoogleServicesStrategy" not in line
-              )
-              gradle_file.write_text(cleaned + "\n", encoding="utf-8")
-              print("Cleaned:", gradle_file)
-          PY
+    - name: Compilar APK
+      run: ./gradlew assembleDebug -Pandroid.injected.signing.store.file=$PWD/debug.keystore -Pandroid.injected.signing.store.password=android -Pandroid.injected.signing.key.alias=androiddebugkey -Pandroid.injected.signing.key.password=android
 
-      - name: Reparar imports Compose en CI
-        run: |
-          python3 - <<'PY'
-          import pathlib, re
-
-          compose_imports = [
-              "import androidx.compose.ui.text.TextStyle",
-              "import androidx.compose.ui.text.font.FontWeight",
-              "import androidx.compose.ui.unit.sp",
-              "import androidx.compose.ui.platform.LocalContext",
-          ]
-
-          roots = [pathlib.Path("."), pathlib.Path("Sombra")]
-          seen = set()
-          patched = 0
-
-          for root in roots:
-              if not root.exists():
-                  continue
-              for kt in root.rglob("*.kt"):
-                  real = kt.resolve()
-                  if real in seen:
-                      continue
-                  seen.add(real)
-
-                  text = kt.read_text(encoding="utf-8", errors="ignore")
-                  orig = text
-
-                  # Quita imports rotos que solo dicen "import ...compose" sin submódulo válido
-                  text = "\n".join(
-                      line for line in text.splitlines()
-                      if not re.match(r'^\s*import\s+[\w.]*\.compose\s*;?\s*$', line)
-                  )
-
-                  needs_compose = any(k in text for k in ("TextStyle", "FontWeight", ".sp", "LocalContext"))
-                  if needs_compose:
-                      lines = text.splitlines()
-                      existing = set(l.strip() for l in lines)
-                      missing = [imp for imp in compose_imports if imp not in existing]
-                      if missing:
-                          insert_idx = 0
-                          for i, l in enumerate(lines):
-                              if l.startswith("package ") or l.startswith("import "):
-                                  insert_idx = i + 1
-                          lines[insert_idx:insert_idx] = missing
-                          text = "\n".join(lines)
-
-                  if text != orig:
-                      kt.write_text(text + "\n", encoding="utf-8")
-                      patched += 1
-                      print("Patched:", kt)
-
-          print("Total patched:", patched)
-          PY
-
-      - name: Preparar debug.keystore temporal
-        run: |
-          for ks in debug.keystore app/debug.keystore Sombra/debug.keystore Sombra/app/debug.keystore; do
-            mkdir -p "$(dirname "$ks")"
-            if [ ! -f "$ks" ]; then
-              keytool -genkeypair -v -keystore "$ks" \
-                -storepass android -keypass android \
-                -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
-          done
-
-      - name: Compilar APK
-        run: ./gradlew assembleDebug
-
-      - name: Subir APK compilada
-        uses: actions/upload-artifact@v4
-        with:
-          name: sombra-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+    - name: Subir APK compilada
+      uses: actions/upload-artifact@v4
+      with:
+        name: sombra-en-vivo-apk
+        path: app/build/outputs/apk/debug/app-debug.apk
