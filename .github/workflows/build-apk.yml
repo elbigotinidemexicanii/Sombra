@@ -54,6 +54,48 @@ jobs:
               print("Cleaned:", gradle_file)
           PY
 
+      - name: Parchear imports faltantes de Compose en CI
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+
+          needed_imports = [
+              ("TextStyle", "import androidx.compose.ui.text.TextStyle"),
+              ("FontWeight", "import androidx.compose.ui.text.font.FontWeight"),
+              (".sp", "import androidx.compose.ui.unit.sp"),
+              ("LocalContext", "import androidx.compose.ui.platform.LocalContext"),
+          ]
+
+          roots = [pathlib.Path("app/src"), pathlib.Path("Sombra/app/src")]
+          patched = 0
+          for root in roots:
+              if not root.exists():
+                  continue
+              for kt in root.rglob("*.kt"):
+                  text = kt.read_text(encoding="utf-8", errors="ignore")
+                  if "package " not in text:
+                      continue
+                  additions = []
+                  for token, imp in needed_imports:
+                      if token in text and imp not in text:
+                          additions.append(imp)
+                  if re.search(r'\bactivity\b', text) and "LocalActivity" not in text:
+                      text = re.sub(r'\bactivity\b', "(LocalContext.current as? android.app.Activity)", text)
+                      imp = "import androidx.compose.ui.platform.LocalContext"
+                      if imp not in text and imp not in additions:
+                          additions.append(imp)
+                  if additions:
+                      lines = text.splitlines()
+                      for idx, line in enumerate(lines):
+                          if line.startswith("package "):
+                              insert_at = idx + 1
+                              lines[insert_at:insert_at] = [""] + additions + [""]
+                              break
+                      kt.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                      patched += 1
+          print("Patched .kt files:", patched)
+          PY
+
       - name: Preparar debug.keystore temporal
         run: |
           for ks in debug.keystore app/debug.keystore Sombra/debug.keystore Sombra/app/debug.keystore; do
