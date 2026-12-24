@@ -24,6 +24,13 @@ jobs:
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
 
+      - name: Stub google-services.json si falta
+        run: |
+          if [ ! -f app/google-services.json ] && [ ! -f app/src/debug/google-services.json ]; then
+            mkdir -p app/src/debug
+            echo 'eyJwcm9qZWN0X2luZm8iOnsicHJvamVjdF9udW1iZXIiOiIwMDAwMDAwMDAwMDAiLCJwcm9qZWN0X2lkIjoicGxhY2Vob2xkZXItcHJvamVjdCJ9LCJjbGllbnQiOlt7ImNsaWVudF9pbmZvIjp7Im1vYmlsZXNka19hcHBfaWQiOiIxOjAwMDAwMDAwMDAwMDphbmRyb2lkOjAwMDAwMDAwMDAwMDAwMDAwIiwiYW5kcm9pZF9jbGllbnRfaW5mbyI6eyJwYWNrYWdlX25hbWUiOiJjb20uZXhhbXBsZS5zb21icmEifX0sImFwaV9rZXkiOlt7ImN1cnJlbnRfa2V5IjoiQUl6YVN5UGxhY2Vob2xkZXJLZXlGb3JCdWlsZE9ubHkifV19XSwiY29uZmlndXJhdGlvbl92ZXJzaW9uIjoiMSJ9' | base64 -d > app/src/debug/google-services.json
+          fi
+
       - name: Crear debug.keystore temporal si falta
         run: |
           if [ ! -f app/debug.keystore ]; then
