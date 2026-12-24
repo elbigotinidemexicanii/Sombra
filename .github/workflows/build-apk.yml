@@ -24,10 +24,10 @@ jobs:
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
 
-      - name: Preparar Google Services para CI
+      - name: Limpiar bloque googleServices en CI
         run: |
           python3 - <<'PY'
-          import json, pathlib, re
+          import pathlib, re
 
           candidates = [
               pathlib.Path("app/build.gradle.kts"),
@@ -35,39 +35,23 @@ jobs:
               pathlib.Path("Sombra/app/build.gradle.kts"),
               pathlib.Path("Sombra/app/build.gradle"),
           ]
-          gradle_file = next((p for p in candidates if p.exists()), None)
-
-          pkg = "com.aistudio.sombra.kqvmp"
-          if gradle_file:
+          for gradle_file in candidates:
+              if not gradle_file.exists():
+                  continue
               text = gradle_file.read_text(encoding="utf-8", errors="ignore")
-              m = re.search(r'applicationId\s*=?\s*["\']([^"\']+)["\']', text)
-              if m:
-                  pkg = m.group(1)
-              cleaned = "\n".join(
-                  line for line in text.splitlines()
-                  if "google-services" not in line and "google.services" not in line
+              cleaned = re.sub(
+                  r'(?ms)^\s*googleServices\s*\{.*?\n\s*\}\s*\n?',
+                  '',
+                  text
               )
-              if cleaned != text:
-                  gradle_file.write_text(cleaned + "\n", encoding="utf-8")
-
-          for target in [
-              pathlib.Path("app/src/debug/google-services.json"),
-              pathlib.Path("Sombra/app/src/debug/google-services.json"),
-          ]:
-              target.parent.mkdir(parents=True, exist_ok=True)
-              data = {
-                  "project_info": {"project_number": "000000000000", "project_id": "placeholder-project"},
-                  "client": [{
-                      "client_info": {
-                          "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
-                          "android_client_info": {"package_name": pkg}
-                      },
-                      "api_key": [{"current_key": "AIzaSyPlaceholderKeyForBuildOnly"}]
-                  }],
-                  "configuration_version": "1"
-              }
-              target.write_text(json.dumps(data, indent=2), encoding="utf-8")
-          print("Using package:", pkg)
+              cleaned = "\n".join(
+                  line for line in cleaned.splitlines()
+                  if "google-services" not in line
+                  and "google.services" not in line
+                  and "missingGoogleServicesStrategy" not in line
+              )
+              gradle_file.write_text(cleaned + "\n", encoding="utf-8")
+              print("Cleaned:", gradle_file)
           PY
 
       - name: Crear debug.keystore temporal si falta
