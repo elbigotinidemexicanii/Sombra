@@ -54,46 +54,59 @@ jobs:
               print("Cleaned:", gradle_file)
           PY
 
-      - name: Parchear imports faltantes de Compose en CI
+      - name: Reparar imports Compose en CI
         run: |
           python3 - <<'PY'
           import pathlib, re
 
-          needed_imports = [
-              ("TextStyle", "import androidx.compose.ui.text.TextStyle"),
-              ("FontWeight", "import androidx.compose.ui.text.font.FontWeight"),
-              (".sp", "import androidx.compose.ui.unit.sp"),
-              ("LocalContext", "import androidx.compose.ui.platform.LocalContext"),
+          compose_imports = [
+              "import androidx.compose.ui.text.TextStyle",
+              "import androidx.compose.ui.text.font.FontWeight",
+              "import androidx.compose.ui.unit.sp",
+              "import androidx.compose.ui.platform.LocalContext",
           ]
 
-          roots = [pathlib.Path("app/src"), pathlib.Path("Sombra/app/src")]
+          roots = [pathlib.Path("."), pathlib.Path("Sombra")]
+          seen = set()
           patched = 0
+
           for root in roots:
               if not root.exists():
                   continue
               for kt in root.rglob("*.kt"):
-                  text = kt.read_text(encoding="utf-8", errors="ignore")
-                  if "package " not in text:
+                  real = kt.resolve()
+                  if real in seen:
                       continue
-                  additions = []
-                  for token, imp in needed_imports:
-                      if token in text and imp not in text:
-                          additions.append(imp)
-                  if re.search(r'\bactivity\b', text) and "LocalActivity" not in text:
-                      text = re.sub(r'\bactivity\b', "(LocalContext.current as? android.app.Activity)", text)
-                      imp = "import androidx.compose.ui.platform.LocalContext"
-                      if imp not in text and imp not in additions:
-                          additions.append(imp)
-                  if additions:
+                  seen.add(real)
+
+                  text = kt.read_text(encoding="utf-8", errors="ignore")
+                  orig = text
+
+                  # Quita imports rotos que solo dicen "import ...compose" sin submódulo válido
+                  text = "\n".join(
+                      line for line in text.splitlines()
+                      if not re.match(r'^\s*import\s+[\w.]*\.compose\s*;?\s*$', line)
+                  )
+
+                  needs_compose = any(k in text for k in ("TextStyle", "FontWeight", ".sp", "LocalContext"))
+                  if needs_compose:
                       lines = text.splitlines()
-                      for idx, line in enumerate(lines):
-                          if line.startswith("package "):
-                              insert_at = idx + 1
-                              lines[insert_at:insert_at] = [""] + additions + [""]
-                              break
-                      kt.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                      existing = set(l.strip() for l in lines)
+                      missing = [imp for imp in compose_imports if imp not in existing]
+                      if missing:
+                          insert_idx = 0
+                          for i, l in enumerate(lines):
+                              if l.startswith("package ") or l.startswith("import "):
+                                  insert_idx = i + 1
+                          lines[insert_idx:insert_idx] = missing
+                          text = "\n".join(lines)
+
+                  if text != orig:
+                      kt.write_text(text + "\n", encoding="utf-8")
                       patched += 1
-          print("Patched .kt files:", patched)
+                      print("Patched:", kt)
+
+          print("Total patched:", patched)
           PY
 
       - name: Preparar debug.keystore temporal
