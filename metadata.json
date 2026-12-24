@@ -1,0 +1,6 @@
+{
+  "name": "Sombra",
+  "description": "Juego 3D de terror y sigilo en modo horizontal donde eres Sombra y proteges a Luis del Monstruo desde las 10 PM hasta las 8 PM con audio binaural, historia animada, soporte para mando y juego sin internet.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
